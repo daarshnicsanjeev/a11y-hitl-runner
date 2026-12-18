@@ -97,8 +97,12 @@ function Start-TargetForeground {
         [string]$Command
     )
     if ($Command -match '^https?://') {
-        Write-Host "Launching URL maximized in Microsoft Edge: $Command"
-        return (Start-Process -FilePath "msedge.exe" -ArgumentList "--start-maximized", $Command -PassThru)
+        Write-Host "Launching URL maximized in Microsoft Edge (skipping first-run): $Command"
+        try {
+            New-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Edge" -Force | Out-Null
+            Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Edge" -Name "HideFirstRunExperience" -Value 1 -Type DWord -Force
+        } catch {}
+        return (Start-Process -FilePath "msedge.exe" -ArgumentList "--start-maximized", "--no-first-run", "--no-default-browser-check", $Command -PassThru)
     }
 
     Write-Host "Starting target command maximized: $Command"
@@ -143,6 +147,10 @@ New-Item -ItemType Directory -Force -Path $nvdaConfigDir | Out-Null
 $nvdaIniPath = Join-Path $nvdaConfigDir "nvda.ini"
 
 $nvdaIniContent = @"
+[keyboard]
+	keyboardLayout = laptop
+	NVDAModifierKeys = 7
+
 [remote]
 	enabled = True
 	[[controlServer]]
