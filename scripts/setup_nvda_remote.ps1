@@ -175,11 +175,17 @@ try {
         Invoke-CustomHook -EncodedHook $CustomHookB64 -TargetDir $targetDir
 
         $sourceNvdaExe = Join-Path $targetDir "source\nvda.exe"
-        if (-not (Test-Path $sourceNvdaExe)) {
-            throw "Expected NVDA source executable not found at $sourceNvdaExe"
+        $sourceNvdaPyw = Join-Path $targetDir "source\nvda.pyw"
+        $venvPythonw = Join-Path $targetDir ".venv\Scripts\pythonw.exe"
+        if (Test-Path $sourceNvdaExe) {
+            Write-Host "Starting NVDA from source ($sourceNvdaExe)..."
+            $nvdaProc = Start-Process -FilePath $sourceNvdaExe -WorkingDirectory (Split-Path $sourceNvdaExe) -PassThru
+        } elseif ((Test-Path $sourceNvdaPyw) -and (Test-Path $venvPythonw)) {
+            Write-Host "Starting NVDA from source ($venvPythonw $sourceNvdaPyw)..."
+            $nvdaProc = Start-Process -FilePath $venvPythonw -ArgumentList "`"$sourceNvdaPyw`"" -WorkingDirectory $targetDir -PassThru
+        } else {
+            throw "Expected NVDA source executable not found at $sourceNvdaExe (or $sourceNvdaPyw with $venvPythonw)"
         }
-        Write-Host "Starting NVDA from source ($sourceNvdaExe)..."
-        $nvdaProc = Start-Process -FilePath $sourceNvdaExe -WorkingDirectory (Split-Path $sourceNvdaExe) -PassThru
         Start-Sleep -Seconds 5
 
         $normalizedStart = $StartCmd.Trim()
