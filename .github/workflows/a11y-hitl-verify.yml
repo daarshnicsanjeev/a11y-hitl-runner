@@ -67,7 +67,7 @@ on:
         description: 'Job timeout in minutes'
         required: false
         type: number
-        default: 20
+        default: 45
 
 concurrency:
   group: a11y-hitl-singleton
@@ -92,17 +92,21 @@ jobs:
           fetch-depth: 1
           submodules: recursive
 
-      - name: Cache NVDA SCons build artifacts
+      - name: Restore NVDA SCons build artifacts
+        id: nvda-cache
         if: ${{ inputs.platform == 'nvda_source' }}
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             target-app/build
             target-app/.sconsign.dblite
             target-app/source/include
-          key: ${{ runner.os }}-nvda-scons-${{ hashFiles('target-app/sconstruct', 'target-app/nvdaHelper/**/*.cpp', 'target-app/nvdaHelper/**/*.h') }}
+            target-app/source/synthDrivers/*.dll
+            target-app/source/louis/tables
+            target-app/.venv
+          key: ${{ runner.os }}-nvda-scons-v2-${{ hashFiles('target-app/sconstruct', 'target-app/uv.lock', 'target-app/nvdaHelper/**/*.cpp', 'target-app/nvdaHelper/**/*.h') }}
           restore-keys: |
-            ${{ runner.os }}-nvda-scons-
+            ${{ runner.os }}-nvda-scons-v2-
 
       - name: Cache target dependencies
         if: ${{ inputs.platform == 'desktop' }}
@@ -137,6 +141,19 @@ jobs:
             -CompanionSetupCmd "${{ inputs.companion_setup_cmd }}" `
             -CustomHookB64 "${{ inputs.custom_hook_b64 }}" `
             -StartCmd "${{ inputs.start_cmd }}"
+
+      - name: Save NVDA SCons build artifacts
+        if: ${{ always() && inputs.platform == 'nvda_source' && steps.nvda-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            target-app/build
+            target-app/.sconsign.dblite
+            target-app/source/include
+            target-app/source/synthDrivers/*.dll
+            target-app/source/louis/tables
+            target-app/.venv
+          key: ${{ steps.nvda-cache.outputs.cache-primary-key }}
 
       - name: Collect HITL artifacts
         if: always()
