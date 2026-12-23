@@ -147,6 +147,9 @@ New-Item -ItemType Directory -Force -Path $nvdaConfigDir | Out-Null
 $nvdaIniPath = Join-Path $nvdaConfigDir "nvda.ini"
 
 $nvdaIniContent = @"
+[general]
+	loggingLevel = DEBUG
+
 [keyboard]
 	keyboardLayout = laptop
 	NVDAModifierKeys = 7
@@ -182,16 +185,18 @@ try {
         Invoke-CompanionSetup -Command $CompanionSetupCmd
         Invoke-CustomHook -EncodedHook $CustomHookB64 -TargetDir $targetDir
 
+        $nvdaLogPath = Join-Path $env:TEMP "nvda.log"
+        if (Test-Path $nvdaLogPath) { Remove-Item -Path $nvdaLogPath -Force -ErrorAction SilentlyContinue }
         $sourceNvdaExe = Join-Path $targetDir "source\nvda.exe"
         $sourceNvdaPyw = Join-Path $targetDir "source\nvda.pyw"
         $venvPythonw = Join-Path $targetDir ".venv\Scripts\pythonw.exe"
         if (Test-Path $sourceNvdaExe) {
-            Write-Host "Starting NVDA from source ($sourceNvdaExe)..."
-            $nvdaProc = Start-Process -FilePath $sourceNvdaExe -WorkingDirectory (Split-Path $sourceNvdaExe) -PassThru
+            Write-Host "Starting NVDA from source ($sourceNvdaExe --log-level=10 --log-file=$nvdaLogPath)..."
+            $nvdaProc = Start-Process -FilePath $sourceNvdaExe -ArgumentList "--config-path=`"$nvdaConfigDir`" --log-level=10 --log-file=`"$nvdaLogPath`"" -WorkingDirectory (Split-Path $sourceNvdaExe) -PassThru
         } elseif ((Test-Path $sourceNvdaPyw) -and (Test-Path $venvPythonw)) {
             $env:VIRTUAL_ENV = Join-Path $targetDir ".venv"
-            Write-Host "Starting NVDA from source ($venvPythonw $sourceNvdaPyw --config-path=$nvdaConfigDir)..."
-            $nvdaProc = Start-Process -FilePath $venvPythonw -ArgumentList "`"$sourceNvdaPyw`" --config-path=`"$nvdaConfigDir`"" -WorkingDirectory $targetDir -PassThru
+            Write-Host "Starting NVDA from source ($venvPythonw $sourceNvdaPyw --config-path=$nvdaConfigDir --log-level=10 --log-file=$nvdaLogPath)..."
+            $nvdaProc = Start-Process -FilePath $venvPythonw -ArgumentList "`"$sourceNvdaPyw`" --config-path=`"$nvdaConfigDir`" --log-level=10 --log-file=`"$nvdaLogPath`"" -WorkingDirectory $targetDir -PassThru
         } else {
             throw "Expected NVDA source executable not found at $sourceNvdaExe (or $sourceNvdaPyw with $venvPythonw)"
         }
