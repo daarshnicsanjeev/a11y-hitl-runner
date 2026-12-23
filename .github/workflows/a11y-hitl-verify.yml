@@ -167,6 +167,12 @@ jobs:
               Copy-Item -Path $src -Destination (Join-Path $artifactDir $file) -Force
             }
           }
+          if (-not (Test-Path (Join-Path $artifactDir "nvda.log"))) {
+            $found = Get-ChildItem -Path $env:TEMP, $env:APPDATA, (Join-Path "${{ github.workspace }}" "target-app") -Filter "nvda*.log" -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($found) {
+              Copy-Item -Path $found.FullName -Destination (Join-Path $artifactDir "nvda.log") -Force
+            }
+          }
 
       - name: Upload HITL logs and screenshot
         if: always()
