@@ -154,6 +154,13 @@ $nvdaIniContent = @"
 	keyboardLayout = laptop
 	NVDAModifierKeys = 7
 
+[speechViewer]
+	showSpeechViewerAtStartup = True
+	autoPositionWindow = True
+
+[brailleViewer]
+	showBrailleViewerAtStartup = True
+
 [remote]
 	enabled = True
 	[[controlServer]]
@@ -166,6 +173,106 @@ $nvdaIniContent = @"
 
 Write-Host "Writing NVDA Remote configuration to $nvdaIniPath..."
 Set-Content -Path $nvdaIniPath -Value $nvdaIniContent -Encoding UTF8
+
+# Install a lightweight global plugin to persist live Speech Viewer and Braille Viewer history
+$globalPluginsDir = Join-Path $nvdaConfigDir "globalPlugins"
+New-Item -ItemType Directory -Force -Path $globalPluginsDir | Out-Null
+$viewerPluginPath = Join-Path $globalPluginsDir "hitl_viewer_capture.py"
+$viewerPluginContent = @'
+import datetime
+import os
+import tempfile
+
+import globalPluginHandler
+import speechViewer
+from logHandler import log
+
+BRAILLE_UNICODE_PATTERNS_START = 0x2800
+SPEECH_LOG_PATH = os.path.join(tempfile.gettempdir(), "speech-viewer.txt")
+BRAILLE_LOG_PATH = os.path.join(tempfile.gettempdir(), "braille-viewer.txt")
+
+
+def _timestamp():
+	return datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+
+
+def _append_line(path, line):
+	try:
+		with open(path, "a", encoding="utf-8") as f:
+			f.write(line + "\n")
+			f.flush()
+	except Exception:
+		log.warning(f"HITL viewer capture failed writing {path}", exc_info=True)
+
+
+class GlobalPlugin(globalPluginHandler.GlobalPlugin):
+	def __init__(self):
+		super().__init__()
+		self._last_braille = None
+		self._last_raw_text = None
+		self._orig_append_speech = None
+		self._braille_registered = False
+
+		try:
+			self._orig_append_speech = speechViewer.appendSpeechSequence
+			orig = self._orig_append_speech
+
+			def _wrapped_append_speech(sequence):
+				try:
+					text = speechViewer.SPEECH_ITEM_SEPARATOR.join(
+						s for s in sequence if isinstance(s, str)
+					)
+					if text:
+						_append_line(SPEECH_LOG_PATH, f"[{_timestamp()}] {text}")
+				except Exception:
+					log.warning("HITL speech viewer capture error", exc_info=True)
+				return orig(sequence)
+
+			speechViewer.appendSpeechSequence = _wrapped_append_speech
+		except Exception:
+			log.warning("HITL could not hook speechViewer.appendSpeechSequence", exc_info=True)
+
+		try:
+			import braille.extensions
+
+			braille.extensions.pre_writeCells.register(self._on_pre_write_cells)
+			self._braille_registered = True
+		except Exception:
+			log.warning("HITL could not register braille pre_writeCells", exc_info=True)
+
+	def _on_pre_write_cells(self, cells, rawText, currentCellCount):
+		try:
+			unicode_cells = "".join(chr(BRAILLE_UNICODE_PATTERNS_START + c) for c in cells)
+			if unicode_cells == self._last_braille and rawText == self._last_raw_text:
+				return
+			self._last_braille = unicode_cells
+			self._last_raw_text = rawText
+			_append_line(BRAILLE_LOG_PATH, f"[{_timestamp()}] {rawText} | {unicode_cells}")
+		except Exception:
+			log.warning("HITL braille viewer capture error", exc_info=True)
+
+	def terminate(self):
+		if self._orig_append_speech is not None:
+			try:
+				speechViewer.appendSpeechSequence = self._orig_append_speech
+			except Exception:
+				pass
+			self._orig_append_speech = None
+		if self._braille_registered:
+			try:
+				import braille.extensions
+
+				braille.extensions.pre_writeCells.unregister(self._on_pre_write_cells)
+			except Exception:
+				pass
+			self._braille_registered = False
+		super().terminate()
+'@
+Set-Content -Path $viewerPluginPath -Value $viewerPluginContent -Encoding UTF8
+foreach ($viewerLog in @("speech-viewer.txt", "braille-viewer.txt")) {
+    $viewerLogPath = Join-Path $env:TEMP $viewerLog
+    if (Test-Path $viewerLogPath) { Remove-Item -Path $viewerLogPath -Force -ErrorAction SilentlyContinue }
+}
 
 $nvdaProc = $null
 $appProc = $null
