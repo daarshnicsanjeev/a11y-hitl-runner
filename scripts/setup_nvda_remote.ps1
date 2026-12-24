@@ -276,6 +276,7 @@ foreach ($viewerLog in @("speech-viewer.txt", "braille-viewer.txt")) {
 
 $nvdaProc = $null
 $appProc = $null
+$trackerProc = $null
 $targetDir = Join-Path (Get-Location) "target-app"
 if (-not (Test-Path $targetDir)) {
     throw "Target directory not found: $targetDir"
@@ -386,6 +387,13 @@ try {
 
     Pop-Location
 
+    $evalRulesPath = Join-Path $env:TEMP "hitl-eval-rules.json"
+    $trackerScriptPath = Join-Path $PSScriptRoot "live_hitl_tracker.ps1"
+    if ((Test-Path $evalRulesPath) -and (Test-Path $trackerScriptPath)) {
+        Write-Host "Starting live HITL test tracker ($trackerScriptPath)..."
+        $trackerProc = Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$trackerScriptPath`" -RulesPath `"$evalRulesPath`"" -PassThru
+    }
+
     Write-Host "=== READY FOR NVDA REMOTE CONNECTION ==="
 
     while ($true) {
@@ -394,7 +402,7 @@ try {
 }
 finally {
     Save-DesktopScreenshot
-    foreach ($p in @($appProc, $nvdaProc)) {
+    foreach ($p in @($trackerProc, $appProc, $nvdaProc)) {
         if ($p -and -not $p.HasExited) {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
         }

@@ -161,7 +161,7 @@ jobs:
         run: |
           $artifactDir = Join-Path "${{ runner.temp }}" "hitl-artifacts"
           New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
-          foreach ($file in @("nvda.log", "speech-viewer.txt", "braille-viewer.txt", "hitl-final.png")) {
+          foreach ($file in @("nvda.log", "speech-viewer.txt", "braille-viewer.txt", "hitl-eval-report.txt", "hitl-final.png")) {
             $src = Join-Path $env:TEMP $file
             if (Test-Path $src) {
               Copy-Item -Path $src -Destination (Join-Path $artifactDir $file) -Force
