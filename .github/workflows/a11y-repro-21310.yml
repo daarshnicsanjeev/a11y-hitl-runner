@@ -1,0 +1,73 @@
+name: A11y Repro/Verify #21310 (Braille Panning Back)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: 'owner/repo of NVDA repo (nvaccess/nvda for baseline)'
+        required: true
+        type: string
+        default: nvaccess/nvda
+      pr_or_branch:
+        description: 'Branch name to test'
+        required: true
+        type: string
+        default: master
+      setup_cmd:
+        description: 'SCons build command'
+        required: false
+        type: string
+        default: 'python -m pip install --quiet --upgrade uv && uv run --python-preference managed SCons source'
+
+jobs:
+  repro-21310:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout control repo
+        uses: actions/checkout@v4
+
+      - name: Checkout target NVDA repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.target_repo }}
+          ref: ${{ inputs.pr_or_branch }}
+          path: target-app
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Restore NVDA SCons build artifacts
+        id: nvda-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            target-app/build
+            target-app/.sconsign.dblite
+            target-app/source/include
+            target-app/source/synthDrivers/*.dll
+            target-app/source/louis/tables
+            target-app/.venv
+          key: ${{ runner.os }}-nvda-scons-v2-${{ hashFiles('target-app/sconstruct', 'target-app/uv.lock', 'target-app/nvdaHelper/**/*.cpp', 'target-app/nvdaHelper/**/*.h') }}
+          restore-keys: |
+            ${{ runner.os }}-nvda-scons-v2-
+
+      - name: Build NVDA from source
+        working-directory: target-app
+        shell: cmd
+        run: ${{ inputs.setup_cmd }}
+
+      - name: Run #21310 automated baseline/verify reproduction
+        shell: pwsh
+        run: |
+          .\scripts\run_repro_21310.ps1 `
+            -TargetDir (Join-Path "${{ github.workspace }}" "target-app") `
+            -OutDir (Join-Path "${{ runner.temp }}" "repro-21310-artifacts")
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-repro-21310-results
+          path: ${{ runner.temp }}\repro-21310-artifacts\*
+          if-no-files-found: warn
