@@ -4,6 +4,7 @@ param(
     [string]$SpeechPath = (Join-Path $env:TEMP "speech-viewer.txt"),
     [string]$BraillePath = (Join-Path $env:TEMP "braille-viewer.txt"),
     [string]$ReportPath = (Join-Path $env:TEMP "hitl-eval-report.txt"),
+    [string]$StatusJsonPath = "",
     [int]$PollMs = 1500
 )
 
@@ -12,7 +13,17 @@ if (-not (Test-Path $RulesPath)) {
     exit 0
 }
 
-$rules = Get-Content -Path $RulesPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$rawRules = Get-Content -Path $RulesPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($rawRules -is [System.Array]) {
+    $rules = $rawRules
+} elseif ($rawRules.rules) {
+    $rules = $rawRules.rules
+    if (-not $StatusJsonPath -and $rawRules.status_path) {
+        $StatusJsonPath = [Environment]::ExpandEnvironmentVariables($rawRules.status_path)
+    }
+} else {
+    $rules = @($rawRules)
+}
 if (-not $rules -or $rules.Count -eq 0) {
     exit 0
 }
@@ -136,11 +147,13 @@ function Invoke-LiveEval {
 
         if ($sample.Length -gt 120) { $sample = $sample.Substring(0, 120) + "..." }
         $entry = [PSCustomObject]@{
-            Category = $rule.category
-            Name     = $rule.name
-            Status   = $status
-            Sample   = $sample
-            Hits     = $matched.Count
+            Category    = $rule.category
+            Name        = $rule.name
+            Status      = $status
+            Sample      = $sample
+            Hits        = $matched.Count
+            Selector    = if ($rule.selector) { $rule.selector } else { "" }
+            ActionHint  = if ($rule.action_hint) { $rule.action_hint } else { "" }
         }
         switch ($status) {
             "PASS"    { $passList.Add($entry) }
@@ -189,6 +202,30 @@ function Invoke-LiveEval {
     try {
         Set-Content -Path $ReportPath -Value $reportText -Encoding UTF8
     } catch {}
+
+    if ($StatusJsonPath) {
+        try {
+            $statusParent = Split-Path -Parent $StatusJsonPath
+            if ($statusParent -and -not (Test-Path $statusParent)) {
+                New-Item -ItemType Directory -Force -Path $statusParent | Out-Null
+            }
+            $allItems = @($pendingList) + @($failList) + @($passList)
+            $payload = [ordered]@{
+                updated = (Get-Date -Format 'HH:mm:ss')
+                speech_lines = $speechLines.Count
+                braille_lines = $brailleLines.Count
+                pass_count = $passList.Count
+                fail_count = $failList.Count
+                pending_count = $pendingList.Count
+                total = $total
+                items = $allItems
+            }
+            $json = $payload | ConvertTo-Json -Depth 5
+            $tmpJson = "$StatusJsonPath.tmp"
+            [System.IO.File]::WriteAllText($tmpJson, $json, [System.Text.Encoding]::UTF8)
+            Move-Item -Path $tmpJson -Destination $StatusJsonPath -Force
+        } catch {}
+    }
 
     return @{
         Summary = "$($passList.Count) PASS | $($failList.Count) FAIL | $($pendingList.Count) PENDING / $total"
