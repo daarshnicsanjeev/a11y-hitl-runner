@@ -161,6 +161,9 @@ $nvdaIniContent = @"
 [brailleViewer]
 	showBrailleViewerAtStartup = True
 
+[development]
+	enableScratchpadDir = True
+
 [remote]
 	enabled = True
 	[[controlServer]]
@@ -174,8 +177,8 @@ $nvdaIniContent = @"
 Write-Host "Writing NVDA Remote configuration to $nvdaIniPath..."
 Set-Content -Path $nvdaIniPath -Value $nvdaIniContent -Encoding UTF8
 
-# Install a lightweight global plugin to persist live Speech Viewer and Braille Viewer history
-$globalPluginsDir = Join-Path $nvdaConfigDir "globalPlugins"
+# Install a lightweight global plugin in NVDA's scratchpad to persist live Speech Viewer and Braille Viewer history
+$globalPluginsDir = Join-Path $nvdaConfigDir "scratchpad\globalPlugins"
 New-Item -ItemType Directory -Force -Path $globalPluginsDir | Out-Null
 $viewerPluginPath = Join-Path $globalPluginsDir "hitl_viewer_capture.py"
 $viewerPluginContent = @'

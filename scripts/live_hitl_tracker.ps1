@@ -238,6 +238,8 @@ $updateUi = {
     $res = Invoke-LiveEval
     $header.Text = $res.Summary
     $box.Text = $res.Text
+    $box.SelectionStart = 0
+    $box.SelectionLength = 0
 }
 
 & $updateUi
