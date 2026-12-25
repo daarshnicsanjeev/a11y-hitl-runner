@@ -1,0 +1,86 @@
+name: A11y Repro/Verify #20625 (LibreOffice Braille)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: 'owner/repo of NVDA repo (nvaccess/nvda for baseline)'
+        required: true
+        type: string
+        default: nvaccess/nvda
+      pr_or_branch:
+        description: 'Branch name to test'
+        required: true
+        type: string
+        default: master
+      odt_url:
+        description: 'URL of verbatim writer-braille-stale-cjk.odt'
+        required: false
+        type: string
+        default: 'https://github.com/user-attachments/files/30778348/writer-braille-stale-cjk.odt'
+      setup_cmd:
+        description: 'SCons build command'
+        required: false
+        type: string
+        default: 'python -m pip install --quiet --upgrade uv && uv run --python-preference managed SCons source'
+
+jobs:
+  repro-20625:
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout control repo
+        uses: actions/checkout@v4
+
+      - name: Checkout target NVDA repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.target_repo }}
+          ref: ${{ inputs.pr_or_branch }}
+          path: target-app
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Restore NVDA SCons build artifacts
+        id: nvda-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            target-app/build
+            target-app/.sconsign.dblite
+            target-app/source/include
+            target-app/source/synthDrivers/*.dll
+            target-app/source/louis/tables
+            target-app/.venv
+          key: ${{ runner.os }}-nvda-scons-v2-${{ hashFiles('target-app/sconstruct', 'target-app/uv.lock', 'target-app/nvdaHelper/**/*.cpp', 'target-app/nvdaHelper/**/*.h') }}
+          restore-keys: |
+            ${{ runner.os }}-nvda-scons-v2-
+
+      - name: Build NVDA from source
+        working-directory: target-app
+        shell: cmd
+        run: ${{ inputs.setup_cmd }}
+
+      - name: Ensure LibreOffice is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files\LibreOffice\program\swriter.exe")) {
+            winget install --id TheDocumentFoundation.LibreOffice --silent --accept-package-agreements --accept-source-agreements
+          }
+
+      - name: Run #20625 automated baseline/verify reproduction
+        shell: pwsh
+        run: |
+          .\scripts\run_repro_20625.ps1 `
+            -TargetDir (Join-Path "${{ github.workspace }}" "target-app") `
+            -OdtUrl "${{ inputs.odt_url }}" `
+            -OutDir (Join-Path "${{ runner.temp }}" "repro-20625-artifacts")
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-repro-20625-results
+          path: ${{ runner.temp }}\repro-20625-artifacts\*
+          if-no-files-found: warn
