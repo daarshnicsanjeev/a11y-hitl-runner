@@ -151,6 +151,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         while time.time() < deadline:
             focus = api.getFocusObject()
             if focus is not None and "EDIT" in (focus.windowClassName or "").upper():
+                bufText = braille.handler.buffer.rawText or ""
+                if TARGET_TEXT in bufText:
+                    break
                 try:
                     val = focus.value or ""
                 except Exception:
@@ -176,7 +179,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         global _currentDims
         _currentDims = braille.display.DisplayDimensions(numRows=numRows, numCols=numCols)
         _setTextWrap(wrapMode)
-        braille.handler.tether = braille.constants.TetherTo.FOCUS.value
+        config.conf["braille"]["tetherTo"] = "focus"
         # Trigger fresh focus update on the EDIT control
         focus = api.getFocusObject()
         braille.handler.handleGainFocus(focus)
