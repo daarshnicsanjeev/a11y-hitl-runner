@@ -22,6 +22,8 @@ public static class R20625Keys {
     public const uint KEYEVENTF_KEYUP = 0x0002;
     public const byte VK_CONTROL = 0x11;
     public const byte VK_ESCAPE = 0x1B;
+    public const byte VK_PRIOR = 0x21;  // PageUp
+    public const byte VK_NEXT = 0x22;   // PageDown
     public const byte VK_END = 0x23;
     public const byte VK_HOME = 0x24;
     public const byte VK_RIGHT = 0x27;
@@ -65,6 +67,16 @@ $nvdaIni = @"
 [keyboard]
 	keyboardLayout = laptop
 	NVDAModifierKeys = 7
+
+[braille]
+	translationTable = zh-tw.ctb
+	inputTable = zh-tw.ctb
+	focusContextPresentation = changedContext
+
+[documentFormatting]
+	reportTables = False
+	reportTableHeaders = 0
+	reportPage = True
 
 [brailleViewer]
 	showBrailleViewerAtStartup = True
@@ -226,13 +238,28 @@ try {
         Start-Sleep -Seconds 2
     }
 
-    # Exact #20625 steps: Ctrl+Home (start) -> Ctrl+End (last line) -> Home -> Right Arrow (x4)
-    Step "Ctrl+Home (start of doc)" { [R20625Keys]::Chord(@([R20625Keys]::VK_CONTROL), [R20625Keys]::VK_HOME) }
-    Step "Ctrl+End (last line)" { [R20625Keys]::Chord(@([R20625Keys]::VK_CONTROL), [R20625Keys]::VK_END) }
-    Step "Home (beginning of line)" { [R20625Keys]::Tap([R20625Keys]::VK_HOME) }
+    # Exact #20625 steps with reporter config + PageUp/PageDown scrolling & repeated cycles
+    Step "Cycle 1: Ctrl+Home (start of doc)" { [R20625Keys]::Chord(@([R20625Keys]::VK_CONTROL), [R20625Keys]::VK_HOME) }
+    Step "Cycle 1: Ctrl+End (last line)" { [R20625Keys]::Chord(@([R20625Keys]::VK_CONTROL), [R20625Keys]::VK_END) }
+    Step "Cycle 1: Home (beginning of line)" { [R20625Keys]::Tap([R20625Keys]::VK_HOME) }
     for ($i = 1; $i -le 4; $i++) {
-        Step "RightArrow #$i" { [R20625Keys]::Tap([R20625Keys]::VK_RIGHT) }
+        Step "Cycle 1: RightArrow #$i" { [R20625Keys]::Tap([R20625Keys]::VK_RIGHT) }
     }
+    for ($p = 1; $p -le 3; $p++) {
+        Step "Scroll PageUp #$p" { [R20625Keys]::Tap([R20625Keys]::VK_PRIOR) }
+    }
+    for ($p = 1; $p -le 3; $p++) {
+        Step "Scroll PageDown #$p" { [R20625Keys]::Tap([R20625Keys]::VK_NEXT) }
+    }
+    Step "Cycle 2: Ctrl+End (last line)" { [R20625Keys]::Chord(@([R20625Keys]::VK_CONTROL), [R20625Keys]::VK_END) }
+    Step "Cycle 2: Home (beginning of line)" { [R20625Keys]::Tap([R20625Keys]::VK_HOME) }
+    for ($i = 1; $i -le 3; $i++) {
+        Step "Cycle 2: RightArrow #$i" { [R20625Keys]::Tap([R20625Keys]::VK_RIGHT) }
+    }
+    Step "Cycle 3: Ctrl+Home" { [R20625Keys]::Chord(@([R20625Keys]::VK_CONTROL), [R20625Keys]::VK_HOME) }
+    Step "Cycle 3: Ctrl+End" { [R20625Keys]::Chord(@([R20625Keys]::VK_CONTROL), [R20625Keys]::VK_END) }
+    Step "Cycle 3: Home" { [R20625Keys]::Tap([R20625Keys]::VK_HOME) }
+    Step "Cycle 3: RightArrow #1" { [R20625Keys]::Tap([R20625Keys]::VK_RIGHT) }
 }
 finally {
     foreach ($src in @($speechPath, $braillePath)) {
