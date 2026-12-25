@@ -266,9 +266,9 @@ function Test-Browser {
     $proc = Start-Process -FilePath $ExePath -ArgumentList $BrowserArgs -PassThru
     $null = Wait-ForSpeechComplete -SpeechOffsetBefore $sBefore -StartTimeoutMs 10000 -QuietMs 2000 -MaxWaitMs 15000
 
-    # Tab through all controls in Sections 1-7 (capped at 95 Tabs; each waits strictly for speech completion)
+    # Tab through all controls in Sections 1-7 (each waits strictly for speech completion)
     $dateReadonlyChecked = $false
-    for ($i = 1; $i -le 95; $i++) {
+    for ($i = 1; $i -le 155; $i++) {
         $r = Invoke-KeyStep -App $Name -Label "Tab #$i" -Action { [HitlKeys]::Tap([HitlKeys]::VK_TAB) } -StartTimeoutMs 3500 -QuietMs 1100
         $results.Add($r)
         $joined = ($r.speech -join " ")
@@ -318,14 +318,33 @@ try {
         Write-Warning "Google Chrome not found."
     }
 
-    # Firefox
+    # Firefox (with clean profile + enterprise policy to skip Terms of Use / Welcome modal)
     $ffPaths = @(
         "C:\Program Files\Mozilla Firefox\firefox.exe",
         "C:\Program Files (x86)\Mozilla Firefox\firefox.exe"
     )
     $ffExe = $ffPaths | Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($ffExe) {
-        Test-Browser -Name "Firefox" -ExePath $ffExe -BrowserArgs @("-no-remote", $testUrl)
+        $ffDist = Join-Path (Split-Path $ffExe) "distribution"
+        New-Item -ItemType Directory -Force -Path $ffDist | Out-Null
+        $policyJson = '{"policies":{"DontCheckDefaultBrowser":true,"DisableTelemetry":true,"OverrideFirstRunPage":"","OverridePostUpdatePage":"","DisableProfileImport":true,"TermsOfUseAccepted":true}}'
+        Set-Content -Path (Join-Path $ffDist "policies.json") -Value $policyJson -Encoding UTF8
+
+        $ffProfile = Join-Path $env:TEMP "auto_matrix_ff_profile"
+        if (Test-Path $ffProfile) { Remove-Item $ffProfile -Recurse -Force -ErrorAction SilentlyContinue }
+        New-Item -ItemType Directory -Force -Path $ffProfile | Out-Null
+        $userJs = @"
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("trailhead.firstrun.didSeeAboutWelcome", true);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("datareporting.policy.dataSubmissionPolicyAcceptedVersion", 2);
+user_pref("datareporting.policy.firstRunURL", "");
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("browser.tabs.warnOnClose", false);
+"@
+        Set-Content -Path (Join-Path $ffProfile "user.js") -Value $userJs -Encoding UTF8
+        Test-Browser -Name "Firefox" -ExePath $ffExe -BrowserArgs @("-no-remote", "-profile", $ffProfile, $testUrl)
     } else {
         Write-Warning "Mozilla Firefox not found."
     }
