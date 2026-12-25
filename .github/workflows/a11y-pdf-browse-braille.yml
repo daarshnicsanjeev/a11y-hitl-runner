@@ -1,0 +1,112 @@
+name: A11y PDF + Browse Mode + Braille Grades
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: 'owner/repo of NVDA fork'
+        required: true
+        type: string
+        default: daarshnicsanjeev/nvda
+      pr_or_branch:
+        description: 'Branch name to test'
+        required: true
+        type: string
+        default: try-20525
+      html_b64_gz:
+        description: 'GZip+Base64 encoded test HTML file'
+        required: true
+        type: string
+      pdf_b64_gz:
+        description: 'GZip+Base64 encoded PDF form file'
+        required: true
+        type: string
+      setup_cmd:
+        description: 'SCons build command'
+        required: false
+        type: string
+        default: 'python -m pip install --quiet --upgrade uv && uv run --python-preference managed SCons source'
+
+jobs:
+  pdf-browse-braille:
+    runs-on: windows-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout control repo
+        uses: actions/checkout@v4
+
+      - name: Checkout target NVDA repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.target_repo }}
+          ref: ${{ inputs.pr_or_branch }}
+          path: target-app
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Restore NVDA SCons build artifacts
+        id: nvda-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            target-app/build
+            target-app/.sconsign.dblite
+            target-app/source/include
+            target-app/source/synthDrivers/*.dll
+            target-app/source/louis/tables
+            target-app/.venv
+          key: ${{ runner.os }}-nvda-scons-v2-${{ hashFiles('target-app/sconstruct', 'target-app/uv.lock', 'target-app/nvdaHelper/**/*.cpp', 'target-app/nvdaHelper/**/*.h') }}
+          restore-keys: |
+            ${{ runner.os }}-nvda-scons-v2-
+
+      - name: Build NVDA from source
+        working-directory: target-app
+        shell: cmd
+        run: ${{ inputs.setup_cmd }}
+
+      - name: Ensure Chrome, Firefox, and Adobe Acrobat Reader are installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files\Google\Chrome\Application\chrome.exe")) {
+            winget install --id Google.Chrome --silent --accept-package-agreements --accept-source-agreements
+          }
+          if (-not (Test-Path "C:\Program Files\Mozilla Firefox\firefox.exe")) {
+            winget install --id Mozilla.Firefox --silent --accept-package-agreements --accept-source-agreements
+          }
+          if (-not (Test-Path "C:\Program Files\Adobe\Acrobat DC\Acrobat\Acrobat.exe")) {
+            winget install --id Adobe.Acrobat.Reader.64-bit --silent --accept-package-agreements --accept-source-agreements
+          }
+
+      - name: Decode test HTML and PDF
+        shell: pwsh
+        run: |
+          function Expand-Gz([string]$B64, [string]$Out) {
+            $gzBytes = [Convert]::FromBase64String($B64)
+            $msIn = New-Object IO.MemoryStream(,$gzBytes)
+            $gz = New-Object IO.Compression.GZipStream($msIn, [IO.Compression.CompressionMode]::Decompress)
+            $msOut = New-Object IO.MemoryStream
+            $gz.CopyTo($msOut)
+            $gz.Close(); $msIn.Close()
+            [IO.File]::WriteAllBytes($Out, $msOut.ToArray())
+            $msOut.Close()
+          }
+          Expand-Gz "${{ inputs.html_b64_gz }}" (Join-Path $env:TEMP "test_readonly_matrix.html")
+          Expand-Gz "${{ inputs.pdf_b64_gz }}" (Join-Path $env:TEMP "readonly_form_test.pdf")
+
+      - name: Run PDF Reader + Browse Mode + Braille Grades
+        shell: pwsh
+        run: |
+          .\scripts\run_pdf_browse_braille.ps1 `
+            -TargetDir (Join-Path "${{ github.workspace }}" "target-app") `
+            -HtmlPath (Join-Path $env:TEMP "test_readonly_matrix.html") `
+            -PdfPath (Join-Path $env:TEMP "readonly_form_test.pdf") `
+            -OutDir (Join-Path "${{ runner.temp }}" "pdf-browse-braille-artifacts")
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-pdf-browse-braille-results
+          path: ${{ runner.temp }}\pdf-browse-braille-artifacts\*
+          if-no-files-found: warn
