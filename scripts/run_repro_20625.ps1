@@ -206,12 +206,25 @@ try {
     Start-Process -FilePath $loExe -ArgumentList "--norestore", "`"$odtPath`"" | Out-Null
     $null = Wait-ForSpeechComplete -SpeechOffsetBefore $sBefore -StartTimeoutMs 15000 -QuietMs 2500 -MaxWaitMs 25000
 
-    # Dismiss Welcome to LibreOffice dialog if present
-    $sText = if (Test-Path $speechPath) { [IO.File]::ReadAllText($speechPath) } else { "" }
-    if ($sText -match "Welcome to LibreOffice") {
-        Step "Dismiss Welcome dialog (Escape)" { [R20625Keys]::Tap([R20625Keys]::VK_ESCAPE) }
+    # Wait up to 25s for LibreOffice to finish opening and show either Welcome dialog or document
+    for ($w = 0; $w -lt 25; $w++) {
+        $sText = if (Test-Path $speechPath) { [IO.File]::ReadAllText($speechPath) } else { "" }
+        if ($sText -match "Welcome to LibreOffice") {
+            Step "Dismiss Welcome dialog (Escape)" { [R20625Keys]::Tap([R20625Keys]::VK_ESCAPE) }
+            Start-Sleep -Seconds 2
+            break
+        }
+        if ($sText -match "LibreOffice Document") {
+            break
+        }
+        Start-Sleep -Seconds 1
     }
-    Start-Sleep -Seconds 2
+    # If Welcome dialog is still open, press Escape once more
+    $sText = if (Test-Path $speechPath) { [IO.File]::ReadAllText($speechPath) } else { "" }
+    if ($sText -match "Welcome to LibreOffice" -and $sText -notmatch "LibreOffice Document") {
+        Step "Dismiss Welcome dialog retry (Escape)" { [R20625Keys]::Tap([R20625Keys]::VK_ESCAPE) }
+        Start-Sleep -Seconds 2
+    }
 
     # Exact #20625 steps: Ctrl+Home (start) -> Ctrl+End (last line) -> Home -> Right Arrow (x4)
     Step "Ctrl+Home (start of doc)" { [R20625Keys]::Chord(@([R20625Keys]::VK_CONTROL), [R20625Keys]::VK_HOME) }
