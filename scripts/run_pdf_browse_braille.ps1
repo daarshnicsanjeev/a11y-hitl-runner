@@ -20,6 +20,7 @@ public static class PbbKeys {
     [DllImport("user32.dll")]
     public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+    public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     public const uint KEYEVENTF_KEYUP = 0x0002;
     public const byte VK_TAB = 0x09;
     public const byte VK_DOWN = 0x28;
@@ -29,9 +30,10 @@ public static class PbbKeys {
     public const byte VK_HOME = 0x24;
 
     public static void Tap(byte vk) {
-        keybd_event(vk, 0, 0, UIntPtr.Zero);
+        uint ext = (vk >= 0x21 && vk <= 0x2E) ? KEYEVENTF_EXTENDEDKEY : 0u;
+        keybd_event(vk, 0, ext, UIntPtr.Zero);
         System.Threading.Thread.Sleep(40);
-        keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+        keybd_event(vk, 0, ext | KEYEVENTF_KEYUP, UIntPtr.Zero);
     }
 
     public static void Chord(byte[] mods, byte vk) {
@@ -280,14 +282,15 @@ try {
         $sBefore = if (Test-Path $speechPath) { (Get-Item $speechPath).Length } else { 0 }
         Start-Process -FilePath $adobeExe -ArgumentList "`"$PdfPath`"" | Out-Null
         $null = Wait-ForSpeechComplete -SpeechOffsetBefore $sBefore -StartTimeoutMs 12000 -QuietMs 2000 -MaxWaitMs 16000
-        # Dismiss Accessibility Setup Assistant (Alt+u = "Use recommended settings and skip setup")
-        Step "Acrobat Skip Setup (Alt+u)" { [PbbKeys]::Chord(@(0x12), 0x55) } -QuietMs 1500
+        # Dismiss Accessibility Setup Assistant: Tab lands on "Use recommended settings and skip setup", press Enter
+        Step "Acrobat Focus Skip Setup" { [PbbKeys]::Tap([PbbKeys]::VK_TAB) } -QuietMs 1200
+        Step "Acrobat Press Skip Setup (Enter)" { [PbbKeys]::Tap([PbbKeys]::VK_RETURN) } -QuietMs 1800
         Start-Sleep -Seconds 2
-        for ($i = 1; $i -le 12; $i++) {
-            Step "Acrobat Tab #$i" { [PbbKeys]::Tap([PbbKeys]::VK_TAB) } -QuietMs 1200
-        }
+        # Dismiss any "Continue" dialog (first-time reading mode banner)
+        Step "Acrobat Tab to Continue" { [PbbKeys]::Tap([PbbKeys]::VK_TAB) } -QuietMs 1000
+        Step "Acrobat Enter Continue" { [PbbKeys]::Tap([PbbKeys]::VK_RETURN) } -QuietMs 1500
         for ($i = 1; $i -le 10; $i++) {
-            Step "Acrobat Down #$i" { [PbbKeys]::Tap([PbbKeys]::VK_DOWN) } -QuietMs 1100
+            Step "Acrobat Tab #$i" { [PbbKeys]::Tap([PbbKeys]::VK_TAB) } -QuietMs 1200
         }
         Get-Process -Name "Acrobat", "AcroRd32" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Seconds 1
@@ -308,10 +311,9 @@ try {
         $sBefore = if (Test-Path $speechPath) { (Get-Item $speechPath).Length } else { 0 }
         Start-Process -FilePath $b.exe -ArgumentList $b.args | Out-Null
         $null = Wait-ForSpeechComplete -SpeechOffsetBefore $sBefore -StartTimeoutMs 10000 -QuietMs 2000 -MaxWaitMs 15000
-        Step "$($b.name) Browse Mode (NVDA+Space)" { [PbbKeys]::Chord(@(0x14), 0x20) } -QuietMs 900
         Step "$($b.name) Jump Sec 1 (H)" { [PbbKeys]::Tap(0x48) } -QuietMs 900
-        for ($i = 1; $i -le 45; $i++) {
-            Step "$($b.name) Down #$i" { [PbbKeys]::Tap([PbbKeys]::VK_DOWN) } -QuietMs 800
+        for ($i = 1; $i -le 22; $i++) {
+            Step "$($b.name) Next Field (F) #$i" { [PbbKeys]::Tap(0x46) } -QuietMs 900
         }
         $procName = [IO.Path]::GetFileNameWithoutExtension($b.exe)
         Get-Process -Name $procName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
