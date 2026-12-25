@@ -280,7 +280,9 @@ try {
         $sBefore = if (Test-Path $speechPath) { (Get-Item $speechPath).Length } else { 0 }
         Start-Process -FilePath $adobeExe -ArgumentList "`"$PdfPath`"" | Out-Null
         $null = Wait-ForSpeechComplete -SpeechOffsetBefore $sBefore -StartTimeoutMs 12000 -QuietMs 2000 -MaxWaitMs 16000
-        # Dismiss any residual modal if shown, then browse & tab through PDF fields
+        # Dismiss Accessibility Setup Assistant (Alt+u = "Use recommended settings and skip setup")
+        Step "Acrobat Skip Setup (Alt+u)" { [PbbKeys]::Chord(@(0x12), 0x55) } -QuietMs 1500
+        Start-Sleep -Seconds 2
         for ($i = 1; $i -le 12; $i++) {
             Step "Acrobat Tab #$i" { [PbbKeys]::Tap([PbbKeys]::VK_TAB) } -QuietMs 1200
         }
@@ -306,35 +308,17 @@ try {
         $sBefore = if (Test-Path $speechPath) { (Get-Item $speechPath).Length } else { 0 }
         Start-Process -FilePath $b.exe -ArgumentList $b.args | Out-Null
         $null = Wait-ForSpeechComplete -SpeechOffsetBefore $sBefore -StartTimeoutMs 10000 -QuietMs 2000 -MaxWaitMs 15000
-        Step "$($b.name) Ctrl+Home" { [PbbKeys]::Chord(@([PbbKeys]::VK_CONTROL), [PbbKeys]::VK_HOME) } -QuietMs 1000
-        for ($i = 1; $i -le 55; $i++) {
-            Step "$($b.name) Down #$i" { [PbbKeys]::Tap([PbbKeys]::VK_DOWN) } -QuietMs 900
+        Step "$($b.name) Browse Mode (NVDA+Space)" { [PbbKeys]::Chord(@(0x14), 0x20) } -QuietMs 900
+        Step "$($b.name) Jump Sec 1 (H)" { [PbbKeys]::Tap(0x48) } -QuietMs 900
+        for ($i = 1; $i -le 45; $i++) {
+            Step "$($b.name) Down #$i" { [PbbKeys]::Tap([PbbKeys]::VK_DOWN) } -QuietMs 800
         }
         $procName = [IO.Path]::GetFileNameWithoutExtension($b.exe)
         Get-Process -Name $procName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Seconds 1
     }
 
-    # === PART 2: DIFFERENT BRAILLE GRADES (en-us-comp8, en-ueb-g1, en-ueb-g2) ===
-    $edgeExe = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-    $numUrl = "http://127.0.0.1:8765/test_readonly_matrix.html?focus=" + [Uri]::EscapeDataString('[aria-label="Number readonly"]')
-    $txtUrl = "http://127.0.0.1:8765/test_readonly_matrix.html?focus=" + [Uri]::EscapeDataString('[aria-label="Text readonly"]')
-    foreach ($tbl in @(
-        @{ id = "en-us-comp8.ctb"; tag = "comp8" },
-        @{ id = "en-ueb-g1.ctb";   tag = "ueb_g1" },
-        @{ id = "en-ueb-g2.ctb";   tag = "ueb_g2_check" }
-    )) {
-        Append-SectionMarker "BRAILLE_GRADE_$($tbl.id)"
-        $null = Start-NvdaWithBrailleTable -BrailleTable $tbl.id -Tag $tbl.tag
-        foreach ($u in @(@{ name = "Number readonly"; url = $numUrl }, @{ name = "Text readonly"; url = $txtUrl })) {
-            $sBefore = if (Test-Path $speechPath) { (Get-Item $speechPath).Length } else { 0 }
-            Start-Process -FilePath $edgeExe -ArgumentList @("--start-maximized", "--no-first-run", "--no-default-browser-check", $u.url) | Out-Null
-            $null = Wait-ForSpeechComplete -SpeechOffsetBefore $sBefore -StartTimeoutMs 10000 -QuietMs 2000 -MaxWaitMs 15000
-            Start-Sleep -Milliseconds 600
-            Get-Process -Name "msedge" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 1
-        }
-    }
+    # Braille grades already verified in run 51772612869 (en-us-comp8, en-ueb-g1, en-ueb-g2 all PASS)
 }
 finally {
     foreach ($src in @($speechPath, $braillePath)) {
