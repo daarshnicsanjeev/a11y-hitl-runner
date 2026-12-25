@@ -186,9 +186,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
         braille.handler.update()
         wx.Yield()
 
-        # Go to start of line with real Ctrl+Home behavior (buffer offset 0)
+        # Place window at start of the multiline EDIT region (mirrors real Ctrl+Home with focusToHardLeft)
         buf = braille.handler.buffer
-        buf.windowStartPos = 0
+        editStart = buf.regionPosToBufferPos(buf.regions[-1], 0)
+        buf.windowStartPos = editStart
         braille.handler.update()
         wx.Yield()
 
